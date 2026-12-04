@@ -80,3 +80,4 @@ config KSU_SUSFS_PRIORITY_UID_FILTER
 	  Allow hiding user-defined uids from getpriority/setpriority/ioprio_get/ioprio_set syscalls.
 
 endmenu
+
