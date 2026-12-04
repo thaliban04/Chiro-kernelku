@@ -1,0 +1,123 @@
+name: Build KagamiChihiro GKI Kernel (Clang 19)
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant_name:
+        description: "Variant label for zip filename (e.g. Upstream or NoMount)"
+        required: true
+        default: "Upstream"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Maximize disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y bc bison build-essential ccache flex libssl-dev libelf-dev \
+            python3 python-is-python3 zip unzip curl wget git cpio lz4 zstd xz-utils \
+            device-tree-compiler kmod rsync patch file libncurses-dev lld llvm
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup AOSP Clang 19 (r530567)
+        run: |
+          mkdir -p ${{ github.workspace }}/aosp-clang
+          curl -sSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz" \
+            | tar -xz -C ${{ github.workspace }}/aosp-clang
+          ${{ github.workspace }}/aosp-clang/bin/clang --version
+
+      - name: Setup KernelSU-Next (dev 33757) + SUSFS v2.4.0 bridge
+        run: |
+          git clone https://github.com/KernelSU-Next/KernelSU-Next.git ${{ github.workspace }}/KernelSU-Next
+          cd ${{ github.workspace }}/KernelSU-Next
+          git checkout 4db69eac
+          git apply ${{ github.workspace }}/.github/workflows/ksunext-susfs240-bridge.patch
+          ln -sfn ${{ github.workspace }}/KernelSU-Next/kernel ${{ github.workspace }}/drivers/kernelsu
+
+      - name: Compile GKI Kernel Image
+        run: |
+          export PATH="${{ github.workspace }}/aosp-clang/bin:$PATH"
+          export KBUILD_BUILD_USER="Thaliban04"
+          export KBUILD_BUILD_HOST="ChiroBuild"
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang" \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            gki_defconfig
+          make -j$(nproc) O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CC="ccache clang" \
+            CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            Image
+
+      - name: Verify GKI KMI CRCs (100% check)
+        run: |
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          tree = ET.parse("android/abi_gki_aarch64.xml")
+          expected = {e.attrib["name"]: int(e.attrib["crc"], 16)
+                      for e in tree.getroot().iter("elf-symbol")
+                      if "name" in e.attrib and "crc" in e.attrib}
+          actual = {}
+          with open("out/vmlinux.symvers") as f:
+              for line in f:
+                  p = line.strip().split()
+                  if len(p) >= 2:
+                      actual[p[1]] = int(p[0], 16)
+          missing = [s for s in expected if s not in actual]
+          mismatched = [s for s, c in expected.items() if s in actual and actual[s] != c]
+          print(f"Matched: {len(expected)-len(missing)-len(mismatched)}/{len(expected)}, Mismatched: {len(mismatched)}, Missing: {len(missing)}")
+          if missing or mismatched:
+              sys.exit(1)
+          PY
+
+      - name: Package AnyKernel3 Zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+          cat > AnyKernel3/anykernel.sh <<'EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=KagamiChihiro 5.10.276 | KSUNext 33757 + SUSFS v2.4.0 + NoMount | Thaliban04
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          supported.versions=12-16
+          '; }
+          BLOCK=boot;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+          NO_BLOCK_DISPLAY=1;
+          NO_MAGISK_CHECK=1;
+          . tools/ak3-core.sh;
+          kernel_version=$(cat /proc/version | awk -F '-' '{print $1}' | awk '{print $3}' | cut -f1-2 -d'.')
+          if [ "$kernel_version" != "5.10" ]; then
+            abort "- Unsupported kernel version: $kernel_version (requires 5.10 GKI), aborting.";
+          fi
+          split_boot
+          if [ -f "split_img/ramdisk.cpio" ]; then
+              unpack_ramdisk
+              write_boot
+          else
+              flash_boot
+          fi
+          EOF
+          ZIP_NAME="KagamiChihiro-5.10.276-Thaliban04-X6833B-KSUNext-dev-33757-SUSFS-v2.4.0-NoMount-${{ github.event.inputs.variant_name }}-GKI.zip"
+          (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" .)
+          ls -lh "${ZIP_NAME}"
+
+      - name: Upload Kernel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KagamiChihiro-5.10.276-GKI-${{ github.event.inputs.variant_name }}
+          path: KagamiChihiro-*.zip
