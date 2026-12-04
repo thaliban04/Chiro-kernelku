@@ -1,150 +1,90 @@
-# How do I submit patches to Android Common Kernels
+# KagamiChihiro GKI Kernel — Infinix Note 30 (`X6833B` / MT6789)
 
-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
-the new driver or changes to an existing driver in the same patchset as the export.
-   - When sending patches upstream, the commit message must contain a clear case for why the patch
-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
-not a persuasive case.
+Kernel **GKI 2.0 (`android12-5.10-lts`, Linux `5.10.276`)** resmi berbasis AOSP yang dioptimalkan dan terverifikasi **100% GKI KMI (`7.298 / 7.298` simbol cocok, `0` mismatch, `0` missing)** untuk **Infinix Note 30 (`X6833B`, MediaTek Helio G99 / `MT6789`)** dan perangkat Android `android12-5.10` GKI 2.0 lainnya.
 
-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
-   patch requirements below.
+---
 
-# Common Kernel patch requirements
+## Ringkasan 3 Branch
 
-- All patches must conform to the Linux kernel coding standards and pass `script/checkpatch.pl`
-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
-(see  https://source.android.com/setup/build/building-kernels)
-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
-- If an Android bug has been assigned, there must be a `Bug:` tag.
-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+| Branch | Basis Kernel | KernelSU-Next | SUSFS | NoMount | Fitur Tambahan | Manager APK yang Selaras |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`chihiro-upstream`** *(Rekomendasi)* | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33757`) | `v2.4.0` | Built-in (`=y`) | ZRAM/ZSMALLOC built-in, TCP **BBR** (default), **CAKE** + `fq_codel` | `KernelSU_Next_v3.4.2-402-g4db69eac*_33757-release.apk` |
+| **`chihiro-nomount`** | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33757`) | `v2.4.0` | Built-in (`=y`) | ZRAM/ZSMALLOC built-in, jaringan GKI standar | `KernelSU_Next_v3.4.2-402-g4db69eac*_33757-release.apk` |
+| **`chihiro-rebase`** | AOSP `android12-5.10-lts` (`5.10.276`) | `v3.4.2` (`33355`) | `v2.4.0` | Tidak (GKI murni) | Stabil murni AOSP `android12-5.10-lts` | `KernelSU_Next_v3.4.2*_33355-release.apk` |
 
-Additional requirements are listed below based on patch type
+---
 
-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+## Fitur Lengkap Kernel
 
-- If the patch is a cherry-pick from Linux mainline with no changes at all
-    - tag the patch subject with `UPSTREAM:`.
-    - add upstream commit information with a `(cherry picked from commit ...)` line
-    - Example:
-        - if the upstream commit message is
-```
-        important patch from upstream
+### 1. Basis Resmi AOSP `android12-5.10-lts` (`5.10.276`) & Verifikasi GKI KMI 100%
+- Dibangun langsung di atas tree resmi Google AOSP **`android12-5.10-lts`** (`Linux 5.10.276`) dengan proteksi ABI/KMI (`CONFIG_MODVERSIONS=y`, `CONFIG_ASM_MODVERSIONS=y`) tetap utuh.
+- Terverifikasi otomatis terhadap `android/abi_gki_aarch64.xml`: **7.298 / 7.298 simbol KMI cocok 100,00%** (`0` mismatch, `0` missing), termasuk simbol krusial modul vendor MediaTek (`devm_kmalloc`, `i2c_transfer`, `dput`, `iput`, `__alloc_skb`, `__cfi_slowpath`, `__stack_chk_guard`, `platform_driver_unregister`, `__clk_get_hw`).
+- Seluruh driver perangkat keras di `/vendor/lib/modules` & `/vendor_boot` (`mali_kbase.ko`, Wi-Fi/BT, kamera, audio, touchscreen, modem) dapat dimuat normal tanpa konflik.
 
-        This is the detailed description of the important patch
+### 2. Toolchain & Keamanan Kompilasi Modern
+- Dikompilasi dengan **AOSP Clang 19.0.0 (`r530567`)** + **LLD 19.0.0** menggunakan **Clang ThinLTO (`CONFIG_LTO_CLANG_THIN=y`)**.
+- **Proteksi CFI Aman untuk Modul Vendor Clang 12**: `CONFIG_CFI_CLANG=y` dan `CONFIG_CFI_CLANG_SHADOW=y` tetap aktif (menjaga ekspor `__cfi_slowpath` `0x2cd90edd`), disertai pengaman pada `handle_cfi_failure()` (`kernel/cfi.c`) agar ketidakcocokan hash CFI lintas-versi Clang hanya mencatat peringatan (`WARN_RATELIMIT`) tanpa menyebabkan kernel panic.
+- **Kompatibilitas Stack Protector GKI**: `CONFIG_STACKPROTECTOR_PER_TASK` dinonaktifkan secara terkendali agar simbol `__stack_chk_guard` (`0x8f678b07`) tetap diekspor untuk modul `.ko` bawaan pabrik.
+- Tetap mempertahankan fitur keamanan GKI standar: `CONFIG_ARM64_SW_TTBR0_PAN=y`, `CONFIG_KASAN_HW_TAGS=y`, `CONFIG_KFENCE=y`, dan `CONFIG_HZ_250=y`.
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        UPSTREAM: important patch from upstream
+### 3. Root Tingkat Kernel: KernelSU-Next
+- Menggunakan **KernelSU-Next** terintegrasi langsung (built-in) dengan kprobe hook native:
+  - Branch `chihiro-upstream` & `chihiro-nomount`: **KernelSU-Next `dev` (`33757`, commit `4db69eac`)**.
+  - Branch `chihiro-rebase`: **KernelSU-Next `v3.4.2` (`33355`, stable release)**.
+- Mendukung manajemen root per-aplikasi (App Profile), SELinux Hide, Kernel Umount, dan kompatibel penuh dengan modul Zygisk/Meta-module modern.
 
-        This is the detailed description of the important patch
+### 4. Stealth & Anti-Deteksi: SUSFS `v2.4.0` (Terbaru)
+Seluruh fitur inti **SUSFS `v2.4.0`** (`simonpunk/susfs4ksu`, branch `gki-android12-5.10`) terintegrasi penuh melalui supercall bridge `ksu_handle_sys_reboot` (`SUSFS_MAGIC`):
+- **`SUS_PATH`**: Menyembunyikan path sensitif dan sub-path dari syscall aplikasi non-root.
+- **`SUS_MOUNT`**: Menyembunyikan mount mencurigakan di `/proc/self/{mounts,mountinfo,mountstat}` dan menetapkan `mnt_id`/`mnt_group_id` palsu.
+- **`SUS_KSTAT`**: Spoofing metadata (`stat`/`statx`) file/direktori tertentu.
+- **`SPOOF_UNAME`**: Spoofing string `uname` di tingkat kernel.
+- **`HIDE_KSU_SUSFS_SYMBOLS`**: Menyembunyikan simbol KSU & SUSFS dari `/proc/kallsyms`.
+- **`SPOOF_CMDLINE_OR_BOOTCONFIG`**: Spoofing `/proc/bootconfig` / `/proc/cmdline` (mis. status bootloader verified boot).
+- **`OPEN_REDIRECT`**: Pengalihan pembukaan file target ke file lain secara transparan.
+- **`SUS_MAP`**: Menyembunyikan file ter-mmap dari `/proc/<pid>/{maps,smaps,smaps_rollup,map_files,mem,pagemap}`.
+- **`PRIORITY_UID_FILTER`**: Menyaring UID tertentu dari syscall `getpriority`/`setpriority`/`ioprio_get`/`ioprio_set`.
+- **Logging Senyap**: `CONFIG_KSU_SUSFS_ENABLE_LOG` dinonaktifkan agar tidak meninggalkan jejak log SUSFS di `dmesg`.
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+### 5. NoMount Built-in (`chihiro-upstream` & `chihiro-nomount`)
+- Terintegrasi langsung sebagai bagian dari kernel (`CONFIG_NOMOUNT=y` di `fs/nomount/`) tanpa perlu memuat LKM terpisah, membantu penyembunyian mount modul secara native di level VFS.
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+### 6. Optimasi Memori & Jaringan (`chihiro-upstream`)
+- **Memori**: `CONFIG_ZSMALLOC=y` & `CONFIG_ZRAM=y` built-in untuk efisiensi manajemen RAM multitasking.
+- **Jaringan**:
+  - **TCP BBR (`CONFIG_TCP_CONG_BBR=y`)** aktif sebagai algoritma congestion control default (`CONFIG_DEFAULT_TCP_CONG="bbr"`) untuk latensi lebih stabil dan throughput lebih baik pada jaringan seluler/Wi-Fi.
+  - **CAKE (`CONFIG_NET_SCH_CAKE=y`)** & **`fq_codel`** (`CONFIG_DEFAULT_NET_SCH="fq_codel"`) tersedia built-in untuk mengurangi bufferbloat.
 
-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
-instead of `UPSTREAM:`.
-    - use the same tags as `UPSTREAM:`
-    - add comments about the changes under the `(cherry picked from commit ...)` line
-    - Example:
-```
-        BACKPORT: important patch from upstream
+### 7. Pengemasan AnyKernel3 Aman untuk GKI 2.0
+- Menggunakan kernel mentah (`Image`) dengan skrip `anykernel.sh` yang memeriksa versi kernel `5.10` dan menggunakan alur `split_boot` (mendukung partisi `boot` GKI baik dengan maupun tanpa ramdisk).
 
-        This is the detailed description of the important patch
+---
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+## Panduan Flashing
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+> [!IMPORTANT]
+> **Selalu backup partisi `boot` (`boot_a` / `boot_b`) terlebih dahulu** sebelum flashing agar mudah dikembalikan jika diperlukan.
 
-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
+1. Unduh file `.zip` kernel sesuai branch yang diinginkan dan **APK KernelSU-Next Manager yang selaras versinya** dari halaman [Releases](https://github.com/thaliban04/Chiro-kernelku/releases):
+   - Untuk **`chihiro-upstream`** & **`chihiro-nomount`** → gunakan Manager **`33757`** (`spoofed` disarankan untuk stealth maksimal, atau versi standar).
+   - Untuk **`chihiro-rebase`** → gunakan Manager **`33355`** (`v3.4.2`, `spoofed` atau standar).
+2. Flash `.zip` kernel melalui **Custom Recovery** (TWRP/OrangeFox) atau **Horizon Kernel Flasher / Franco Kernel Manager**.
+3. Reboot ke sistem, lalu install APK KernelSU-Next Manager yang sesuai.
 
-- If the patch has been merged into an upstream maintainer tree, but has not yet
-been merged into Linux mainline
-    - tag the patch subject with `FROMGIT:`
-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`. This
-must be a stable maintainer branch (not rebased, so don't use `linux-next` for example).
-    - if changes were required, use `BACKPORT: FROMGIT:`
-    - Example:
-        - if the commit message in the maintainer tree is
-```
-        important patch from upstream
+---
 
-        This is the detailed description of the important patch
+## Build Ulang via GitHub Actions (Manual)
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        FROMGIT: important patch from upstream
+Repository ini dilengkapi workflow [`.github/workflows/build-clang19.yml`](.github/workflows/build-clang19.yml) yang **hanya berjalan saat dipicu secara manual** (`workflow_dispatch`):
+1. Buka tab **Actions** → pilih **Build KagamiChihiro GKI Kernel (Clang 19)**.
+2. Klik **Run workflow**, pilih branch (`chihiro-upstream`, `chihiro-nomount`, atau `chihiro-rebase`), lalu klik **Run workflow**.
+3. Workflow akan mengunduh AOSP Clang 19 (`r530567`), mengompilasi `Image`, menjalankan verifikasi GKI KMI terhadap `android/abi_gki_aarch64.xml`, dan mengunggah artefak `.zip` AnyKernel3 siap flash.
 
-        This is the detailed description of the important patch
+---
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-
-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
-    - tag the patch subject with `FROMLIST:`
-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
-a maintainer tree)
-    - if changes were required, use `BACKPORT: FROMLIST:`
-    - Example:
-```
-        FROMLIST: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-## Requirements for Android-specific patches: `ANDROID:`
-
-- If the patch is fixing a bug to Android-specific code
-    - tag the patch subject with `ANDROID:`
-    - add a `Fixes:` tag that cites the patch with the bug
-    - Example:
-```
-        ANDROID: fix android-specific bug in foobar.c
-
-        This is the detailed description of the important fix
-
-        Fixes: 1234abcd2468 ("foobar: add cool feature")
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch is a new feature
-    - tag the patch subject with `ANDROID:`
-    - add a `Bug:` tag with the Android bug (required for android-specific features)
-
+## Kredit
+- [Google AOSP (`android12-5.10-lts`)](https://android.googlesource.com/kernel/common)
+- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
+- [SUSFS4KSU (`simonpunk`)](https://gitlab.com/simonpunk/susfs4ksu)
+- [NoMount (`maxsteeel`)](https://github.com/maxsteeel/nomount)
+- [AnyKernel3 (`osm0sis`)](https://github.com/osm0sis/AnyKernel3)
