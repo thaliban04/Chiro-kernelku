@@ -352,6 +352,5 @@ config IO_WQ
 	bool
 
 source "fs/Kconfig.susfs"
-source "fs/nomount/Kconfig"
 
 endmenu
