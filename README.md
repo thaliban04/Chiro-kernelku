@@ -8,9 +8,9 @@ Kernel **GKI 2.0 (`android12-5.10-lts`, Linux `5.10.276`)** resmi berbasis AOSP 
 
 | Branch | Basis Kernel | KernelSU-Next | SUSFS | NoMount | Fitur Tambahan | Manager APK yang Selaras |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`chihiro-upstream`** *(Rekomendasi)* | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33757`) | `v2.4.0` | Built-in (`=y`) | ZRAM/ZSMALLOC built-in, TCP **BBR** (default), **CAKE** + `fq_codel` | `KernelSU_Next_v3.4.2-402-g4db69eac*_33757-release.apk` |
-| **`chihiro-nomount`** | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33757`) | `v2.4.0` | Built-in (`=y`) | ZRAM/ZSMALLOC built-in, jaringan GKI standar | `KernelSU_Next_v3.4.2-402-g4db69eac*_33757-release.apk` |
-| **`chihiro-rebase`** | AOSP `android12-5.10-lts` (`5.10.276`) | `v3.4.2` (`33355`) | `v2.4.0` | Tidak (GKI murni) | Stabil murni AOSP `android12-5.10-lts` | `KernelSU_Next_v3.4.2*_33355-release.apk` |
+| **`chihiro-upstream`** *(Rekomendasi)* | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33768`) | `v2.4.0` (`10182e2`) | Built-in (`=y`) | Backport **`epoll_pwait2`**, ZRAM (`LZ4`/`ZSTD`), TCP **BBR** (default), **CAKE** + `fq_codel` | `KernelSU_Next_v3.4.2-413-g32cfed95*_33768-release.apk` |
+| **`chihiro-nomount`** | AOSP `android12-5.10-lts` (`5.10.276`) | `dev` (`33768`) | `v2.4.0` (`10182e2`) | Built-in (`=y`) | Backport **`epoll_pwait2`**, ZRAM (`LZ4`/`ZSTD`), jaringan GKI standar | `KernelSU_Next_v3.4.2-413-g32cfed95*_33768-release.apk` |
+| **`chihiro-rebase`** | AOSP `android12-5.10-lts` (`5.10.276`) | `v3.4.2` (`33355`) | `v2.4.0` (`10182e2`) | Tidak (GKI murni) | Backport **`epoll_pwait2`**, stabil murni AOSP `android12-5.10-lts` | `KernelSU_Next_v3.4.2*_33355-release.apk` |
 
 ---
 
@@ -29,7 +29,7 @@ Kernel **GKI 2.0 (`android12-5.10-lts`, Linux `5.10.276`)** resmi berbasis AOSP 
 
 ### 3. Root Tingkat Kernel: KernelSU-Next
 - Menggunakan **KernelSU-Next** terintegrasi langsung (built-in) dengan kprobe hook native:
-  - Branch `chihiro-upstream` & `chihiro-nomount`: **KernelSU-Next `dev` (`33757`, commit `4db69eac`)**.
+  - Branch `chihiro-upstream` & `chihiro-nomount`: **KernelSU-Next `dev` (`33768`, commit `32cfed95`)**.
   - Branch `chihiro-rebase`: **KernelSU-Next `v3.4.2` (`33355`, stable release)**.
 - Mendukung manajemen root per-aplikasi (App Profile), SELinux Hide, Kernel Umount, dan kompatibel penuh dengan modul Zygisk/Meta-module modern.
 
@@ -39,7 +39,7 @@ Seluruh fitur inti **SUSFS `v2.4.0`** (`simonpunk/susfs4ksu`, branch `gki-androi
 - **`SUS_MOUNT`**: Menyembunyikan mount mencurigakan di `/proc/self/{mounts,mountinfo,mountstat}` dan menetapkan `mnt_id`/`mnt_group_id` palsu.
 - **`SUS_KSTAT`**: Spoofing metadata (`stat`/`statx`) file/direktori tertentu.
 - **`SPOOF_UNAME`**: Spoofing string `uname` di tingkat kernel.
-- **`HIDE_KSU_SUSFS_SYMBOLS`**: Menyembunyikan simbol KSU & SUSFS dari `/proc/kallsyms`.
+- **`HIDE_KSU_SUSFS_SYMBOLS`**: Menyembunyikan simbol KSU & SUSFS pada tahap kompilasi (`scripts/kallsyms.c`, pembaruan SUSFS `10182e2`) tanpa overhead runtime dan tanpa salah menyembunyikan simbol kernel sah.
 - **`SPOOF_CMDLINE_OR_BOOTCONFIG`**: Spoofing `/proc/bootconfig` / `/proc/cmdline` (mis. status bootloader verified boot).
 - **`OPEN_REDIRECT`**: Pengalihan pembukaan file target ke file lain secara transparan.
 - **`SUS_MAP`**: Menyembunyikan file ter-mmap dari `/proc/<pid>/{maps,smaps,smaps_rollup,map_files,mem,pagemap}`.
@@ -49,8 +49,9 @@ Seluruh fitur inti **SUSFS `v2.4.0`** (`simonpunk/susfs4ksu`, branch `gki-androi
 ### 5. NoMount Built-in (`chihiro-upstream` & `chihiro-nomount`)
 - Terintegrasi langsung sebagai bagian dari kernel (`CONFIG_NOMOUNT=y` di `fs/nomount/`) tanpa perlu memuat LKM terpisah, membantu penyembunyian mount modul secara native di level VFS.
 
-### 6. Optimasi Memori & Jaringan (`chihiro-upstream`)
-- **Memori**: `CONFIG_ZSMALLOC=y` & `CONFIG_ZRAM=y` built-in untuk efisiensi manajemen RAM multitasking.
+### 6. Backport Android 16 (`epoll_pwait2`) & Optimasi Memori/Jaringan
+- **Backport Syscall `epoll_pwait2` (`#441`, Linux 5.11+)**: Aktif di semua 3 branch (`__arm64_sys_epoll_pwait2` & `__arm64_compat_sys_epoll_pwait2`) untuk menghilangkan error `BLASTBufferQueue errno=38 (ENOSYS)` di Android 16 secara total, tanpa mengubah 1 pun CRC KMI.
+- **Memori**: `CONFIG_ZSMALLOC=y`, `CONFIG_ZRAM=y`, `CONFIG_CRYPTO_LZ4=y`, & `CONFIG_CRYPTO_ZSTD=y` built-in untuk efisiensi manajemen RAM multitasking (`chihiro-upstream` & `chihiro-nomount`).
 - **Jaringan**:
   - **TCP BBR (`CONFIG_TCP_CONG_BBR=y`)** aktif sebagai algoritma congestion control default (`CONFIG_DEFAULT_TCP_CONG="bbr"`) untuk latensi lebih stabil dan throughput lebih baik pada jaringan seluler/Wi-Fi.
   - **CAKE (`CONFIG_NET_SCH_CAKE=y`)** & **`fq_codel`** (`CONFIG_DEFAULT_NET_SCH="fq_codel"`) tersedia built-in untuk mengurangi bufferbloat.
@@ -66,7 +67,7 @@ Seluruh fitur inti **SUSFS `v2.4.0`** (`simonpunk/susfs4ksu`, branch `gki-androi
 > **Selalu backup partisi `boot` (`boot_a` / `boot_b`) terlebih dahulu** sebelum flashing agar mudah dikembalikan jika diperlukan.
 
 1. Unduh file `.zip` kernel sesuai branch yang diinginkan dan **APK KernelSU-Next Manager yang selaras versinya** dari halaman [Releases](https://github.com/thaliban04/Chiro-kernelku/releases):
-   - Untuk **`chihiro-upstream`** & **`chihiro-nomount`** → gunakan Manager **`33757`** (`spoofed` disarankan untuk stealth maksimal, atau versi standar).
+   - Untuk **`chihiro-upstream`** & **`chihiro-nomount`** → gunakan Manager **`33768`** (`spoofed` disarankan untuk stealth maksimal, atau versi standar).
    - Untuk **`chihiro-rebase`** → gunakan Manager **`33355`** (`v3.4.2`, `spoofed` atau standar).
 2. Flash `.zip` kernel melalui **Custom Recovery** (TWRP/OrangeFox) atau **Horizon Kernel Flasher / Franco Kernel Manager**.
 3. Reboot ke sistem, lalu install APK KernelSU-Next Manager yang sesuai.
@@ -88,3 +89,4 @@ Repository ini dilengkapi workflow [`.github/workflows/build-clang19.yml`](.gith
 - [SUSFS4KSU (`simonpunk`)](https://gitlab.com/simonpunk/susfs4ksu)
 - [NoMount (`maxsteeel`)](https://github.com/maxsteeel/nomount)
 - [AnyKernel3 (`osm0sis`)](https://github.com/osm0sis/AnyKernel3)
+
