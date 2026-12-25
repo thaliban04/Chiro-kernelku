@@ -36,11 +36,11 @@ jobs:
             | tar -xz -C ${{ github.workspace }}/aosp-clang
           ${{ github.workspace }}/aosp-clang/bin/clang --version
 
-      - name: Setup KernelSU-Next (dev 33757) + SUSFS v2.4.0 bridge
+      - name: Setup KernelSU-Next (dev 33768) + SUSFS v2.4.0 bridge
         run: |
           git clone https://github.com/KernelSU-Next/KernelSU-Next.git ${{ github.workspace }}/KernelSU-Next
           cd ${{ github.workspace }}/KernelSU-Next
-          git checkout 4db69eac
+          git checkout 32cfed95
           git apply ${{ github.workspace }}/.github/workflows/ksunext-susfs240-bridge.patch
           ln -sfn ${{ github.workspace }}/KernelSU-Next/kernel ${{ github.workspace }}/drivers/kernelsu
 
@@ -85,7 +85,7 @@ jobs:
           cat > AnyKernel3/anykernel.sh <<'EOF'
           ### AnyKernel3 Ramdisk Mod Script
           properties() { '
-          kernel.string=KagamiChihiro 5.10.276 | KSUNext 33757 + SUSFS v2.4.0 + NoMount | Thaliban04
+          kernel.string=KagamiChihiro 5.10.276 r2 | KSUNext 33768 + SUSFS v2.4.0 + NoMount + epoll_pwait2 | Thaliban04
           do.devicecheck=0
           do.modules=0
           do.systemless=0
@@ -112,7 +112,7 @@ jobs:
               flash_boot
           fi
           EOF
-          ZIP_NAME="KagamiChihiro-5.10.276-Thaliban04-X6833B-KSUNext-dev-33757-SUSFS-v2.4.0-NoMount-${{ github.event.inputs.variant_name }}-GKI.zip"
+          ZIP_NAME="KagamiChihiro-5.10.276-r2-Thaliban04-X6833B-KSUNext-dev-33768-SUSFS-v2.4.0-NoMount-${{ github.event.inputs.variant_name }}-GKI.zip"
           (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" .)
           ls -lh "${ZIP_NAME}"
 
@@ -121,3 +121,4 @@ jobs:
         with:
           name: KagamiChihiro-5.10.276-GKI-${{ github.event.inputs.variant_name }}
           path: KagamiChihiro-*.zip
+
